@@ -315,6 +315,20 @@ table.t th{font-size:13px;color:var(--mu);font-weight:600}
 @media (min-width:700px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .h3top{margin-top:18px}
 .rgrid{margin-top:14px}
+/* Hướng dẫn vận hành (giám đốc) */
+.gdbtn{display:flex;align-items:center;gap:12px;width:100%;border:1.5px solid var(--g);background:var(--gl);color:var(--g2);border-radius:14px;padding:12px 14px;margin-bottom:12px;cursor:pointer;text-align:left;font:inherit}
+.gdbtn b{display:block;font-size:17px}.gdbtn small{display:block;font-size:13px;color:var(--mu);font-weight:500}.gdbtn .f{flex:1;min-width:0}
+.gd-sum{background:var(--gl);border-radius:12px;padding:12px 14px;font-size:15.5px;line-height:1.6}
+.gd-flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px;font-size:13.5px;font-weight:700}
+.gd-flow span{background:var(--g);color:#fff;border-radius:999px;padding:4px 11px}.gd-flow i{font-style:normal;color:var(--mu)}
+.gd-steps{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.gd-steps li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:10px;align-items:start}
+.gd-steps .n{width:32px;height:32px;border-radius:50%;background:var(--g);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+.gd-steps .n.r{background:var(--r)}.gd-steps .n.a{background:#E0A100;color:#2b2000}
+.gd-steps b{display:block;font-size:16px}.gd-steps .d{color:var(--mu);font-size:14.5px;line-height:1.55}
+.gd-roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.gd-roles div{border:1px solid var(--bd);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.5;background:#fff}
+.gd-roles b{display:block;font-size:15px;margin-bottom:2px;color:var(--g2)}
 </style>
 </head>
 <body>
@@ -325,7 +339,7 @@ table.t th{font-size:13px;color:var(--mu);font-weight:600}
 <script>
 "use strict";
 /* ================== CẤU HÌNH ================== */
-const VERSION = "26/11/2026 09:45";
+const VERSION = "26/11/2026 15:30";
 const COLLECTION = "kachiboshibaotrithietbi";   // giữ nguyên dữ liệu cũ của app Bảo trì (máy đan, sản lượng, sự cố…)
 const firebaseConfig = {
   apiKey: "AIzaSyC6WvHauG-yqzz6h8mDoDKF0Iw0NideXo4",
@@ -833,6 +847,7 @@ const VIEWS = {};
 VIEWS.home = {wide: true, live: true, html(){
   const b = buckets(), u = S.user;
   let h = '<div class="hgrid"><div>' + '<div class="row" style="margin-bottom:12px"><div class="f"><div class="mu sm">' + esc(T("Xin chào")) + '</div><div class="b" style="font-size:19px">' + esc(u.name) + '</div></div>' + chip(ROLES[u.role], "g") + '</div>';
+  if (isDirector()) h += '<button class="gdbtn" onclick="go(\'guide\')">' + ic("list") + '<span class="f"><b>' + esc(T("Hướng dẫn vận hành app")) + '</b><small>' + esc(T("Quy trình, thứ tự nhập – để giải thích cho khách hàng")) + '</small></span>' + ic("chev") + '</button>';
   h += '<button class="btn bigscan" onclick="openScan()">' + ic("qr") + T("QUÉT MÃ QR MÁY") + '</button>';
   // hôm nay: máy đang hỏng, số máy đã cập nhật sản lượng, tổng sản lượng
   { const act = knitDevs(), td = today(), up = act.filter(d => d.cntAt && ymd(new Date(d.cntAt)) === td), sum = up.reduce((a, d) => a + (+d.cntDiff || 0), 0);
@@ -2167,6 +2182,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closePop(); 
 VIEWS.more = {mgr: true, title: () => T("Tài khoản & cài đặt"), html(){
   const m = (icn, t, fn, sub) => '<div class="it" onclick="' + fn + '">' + ic(icn) + '<div class="f"><div class="t1">' + esc(T(t)) + '</div>' + (sub ? '<div class="t2">' + esc(sub) + '</div>' : "") + '</div>' + ic("chev") + '</div>';
   if (isDirector()) return '<div class="menu">' + userCard() +
+    m("list", "Hướng dẫn vận hành app", "go('guide')", T("Quy trình, thứ tự nhập – để giải thích cho khách hàng")) +
     m("down", "Xuất dữ liệu (Excel/CSV)", "go('export')") +
     m("globe", "Ngôn ngữ", "setLang(LANG==='vi'?'ja':'vi')", LANG === "vi" ? "Tiếng Việt → 日本語" : "日本語 → Tiếng Việt") +
     m("out", "Đăng xuất", "logout()") + '</div>' + foot();
@@ -2178,6 +2194,52 @@ VIEWS.more = {mgr: true, title: () => T("Tài khoản & cài đặt"), html(){
     m("sliders", "Cài đặt danh mục", "go('settings')") +
     (isAdmin() ? m("trash", "Xoá toàn bộ dữ liệu", "go('purge')", T("Chỉ Quản trị, cần mật khẩu")) : "") +
     m("out", "Đăng xuất", "logout()") + '</div>' + foot();
+}};
+/* ---- Hướng dẫn vận hành: giám đốc đọc để hiểu app và giải thích cho khách hàng ---- */
+VIEWS.guide = {wide: true, mgr: true, title: () => T("Hướng dẫn vận hành app"), html(){
+  const ja = LANG === "ja", L = (v, j) => ja ? j : v;
+  const steps = arr => '<ol class="gd-steps">' + arr.map((x, i) => '<li><span class="n ' + (x[2] || "") + '">' + (i + 1) + '</span><div><b>' + x[0] + '</b><div class="d">' + x[1] + '</div></div></li>').join("") + '</ol>';
+  const card = (t, body) => '<div class="card"><h3 style="margin-top:0">' + t + '</h3>' + body + '</div>';
+  const grid = arr => '<div class="gd-roles">' + arr.map(r => '<div><b>' + r[0] + '</b>' + r[1] + '</div>').join("") + '</div>';
+  const setup = [
+    [L("Tạo tài khoản", "アカウント作成"), L("Mỗi người một mã nhân viên + mã PIN. Tạo thêm 1 tài khoản “iPad máy” cho tablet đặt ở chuyền.", "1人1つの社員番号＋PIN。ラインに置くタブレット用に「共用タブレット」アカウントも作成します。")],
+    [L("Thêm máy đan và dán tem QR", "編み機登録・QRラベル貼付"), L("Mỗi máy có mã riêng (KCB-0001…) và loại máy 7G–15G. In tem QR và dán lên máy.", "各設備に固有コード（KCB-0001…）と機種（7G〜15G）。QRラベルを印刷して設備に貼ります。")],
+    [L("Gán mã hàng cho máy", "設備に品番を設定"), L("Quản đốc chọn nhiều máy một lúc và gán mã hàng đang đan. Đổi mã hàng thì làm lại bước này; máy không chạy hàng thì chọn “Không có mã hàng”.", "工場長が複数の設備を選び、編んでいる品番を設定します。品番変更時も同様。生産しない設備は「品番なし」を選びます。")]
+  ];
+  const day = [
+    [L("Cập nhật sản lượng (mỗi ngày 1 lần)", "生産量の更新（1日1回）"), L("Quét QR của máy → nhập số đếm (chiếc) đang hiện trên máy → chọn tên + PIN → Lưu. App tự ghi giờ và tính sản lượng từ lần nhập trước, quy ra tá – đôi – chiếc (1 tá = 12 đôi = 24 chiếc).", "設備のQRを読み取り → 機械のカウンター値（枚）を入力 → 名前＋PIN → 保存。時刻は自動記録され、前回からの生産量を打・双・枚に換算します（1打＝12双＝24枚）。")],
+    [L("Máy hỏng → Báo sự cố", "故障 → 異常報告"), L("Trên iPad máy: quét QR → mô tả lỗi, chụp ảnh (nếu cần) → chọn tên + PIN → Gửi. Máy chuyển sang “Đang hỏng”.", "共用タブレットでQRを読み取り → 内容を入力、必要なら写真 → 名前＋PIN → 送信。設備は「故障中」になります。"), "r"],
+    [L("Đang sửa → Ghi hướng xử lý", "修理中 → 対応方針を記録"), L("Nếu chưa sửa ngay được (ví dụ chờ linh kiện), ghi hướng xử lý để mọi người cùng theo dõi.", "すぐ直せない場合（部品待ちなど）は対応方針を記録し、状況を共有します。"), "a"],
+    [L("Sửa xong → Ghi kết quả", "修理完了 → 結果を記録"), L("Chọn “Đã sửa xong”, ghi đã sửa thế nào, linh kiện đã thay, và linh kiện cũ thu hồi (đủ / chưa đủ bộ phận + chụp ảnh). App tự tính thời gian máy hỏng.", "「修理完了」を選び、修理内容・交換部品・回収した旧部品（全部回収／不足＋写真）を記録。故障時間は自動計算されます。")]
+  ];
+  const appr = [
+    [L("Quản đốc duyệt báo cáo sự cố", "工場長が異常報告を承認"), L("Sau khi sửa xong, báo cáo chờ quản đốc duyệt (ngay trên Trang chủ). Linh kiện đã thay chỉ được tính vào thống kê khi đã duyệt.", "修理完了後、報告は工場長の承認待ちになります（ホーム画面）。交換部品は承認後に集計に反映されます。")],
+    [L("Không duyệt → trả lại", "非承認 → 差し戻し"), L("Quản đốc ghi lý do; người báo sửa lại trên iPad rồi gửi lại. Quản đốc tự báo và tự sửa xong thì tự động duyệt.", "工場長が理由を記入し、報告者がiPadで修正して再提出します。工場長自身が報告・修理した場合は自動で承認されます。"), "r"]
+  ];
+  const roles = [
+    [L("Công nhân / Tổ trưởng", "作業者・班長"), L("Quét QR, nhập số đếm sản lượng; trên iPad máy chọn tên + PIN mỗi lần lưu.", "QRを読み取り生産カウンターを入力。共用タブレットでは保存のたびに名前＋PIN。")],
+    [L("iPad máy", "共用タブレット"), L("Tablet dùng chung tại chuyền. Báo sự cố và cập nhật sửa chữa chỉ làm trên iPad máy.", "ラインの共用端末。異常報告と修理の更新は共用タブレットでのみ行います。")],
+    [L("Quản đốc", "工場長"), L("Duyệt sự cố, gán mã hàng, thêm / sửa máy, tạo tài khoản tổ trưởng và công nhân; sửa hoặc xoá lần nhập sản lượng sai.", "異常の承認、品番設定、設備の追加・編集、班長・作業者のアカウント作成。誤った生産量入力の修正・削除。")],
+    [L("Admin", "管理者"), L("Toàn quyền cài đặt; duyệt thay quản đốc khi cần.", "すべての設定が可能。必要時は工場長に代わり承認できます。")],
+    [L("Giám đốc", "社長"), L("Chỉ xem toàn bộ, không lưu / sửa / xoá được gì.", "すべて閲覧のみ。保存・編集・削除はできません。")]
+  ];
+  const see = [
+    [L("Trang chủ", "ホーム"), L("Số máy đang hỏng, số máy đã cập nhật sản lượng hôm nay, tổng sản lượng hôm nay, báo cáo chờ duyệt.", "故障中の台数、本日生産量を更新した台数、本日の生産量、承認待ちの報告。")],
+    [L("Máy đan", "編み機"), L("Từng máy: mã hàng đang chạy, sản lượng 1 ngày gần nhất; lọc theo loại máy 7G–15G.", "設備ごとの現在の品番と直近1日の生産量。機種（7G〜15G）で絞り込み。")],
+    [L("Sự cố", "異常"), L("Máy đang hỏng (bao nhiêu ngày), chờ duyệt, bị trả lại, đã sửa xong trong tháng.", "故障中（日数）、承認待ち、差し戻し、当月の修理完了。")],
+    [L("Báo cáo", "レポート"), L("Số lần hỏng, thời gian sửa trung bình, top máy hỏng, linh kiện đã thay, quản lý kim; xuất Excel.", "故障回数、平均修理時間、故障の多い設備、交換部品、針の管理。Excel出力。")],
+    [L("Xem như", "表示画面"), L("Ô chọn trên đầu trang: xem đúng màn hình của quản đốc, tổ trưởng, công nhân hoặc iPad máy – chỉ xem.", "画面上部の選択欄：工場長・班長・作業者・共用タブレットの画面をそのまま確認（閲覧のみ）。")]
+  ];
+  return card(L("Tóm tắt để giải thích cho khách hàng", "お客様への説明（要約）"),
+      '<div class="gd-sum">' + L("App quản lý chuyền máy đan bằng <b>mã QR dán trên từng máy</b>. Mỗi ngày công nhân quét QR và nhập <b>số đếm trên máy</b>, app tự tính <b>sản lượng</b> của từng máy. Khi máy hỏng, công nhân <b>báo sự cố</b> trên iPad, thợ sửa ghi cách sửa và <b>linh kiện đã thay</b>, rồi <b>quản đốc duyệt</b>. Ai làm, lúc nào, máy hỏng bao lâu đều được ghi tự động; báo cáo tháng và Excel có ngay.",
+        "編み機ラインを<b>各設備に貼ったQRコード</b>で管理するアプリです。作業者は毎日QRを読み取り<b>機械のカウンター値</b>を入力し、設備ごとの<b>生産量</b>が自動計算されます。故障時は作業者がiPadで<b>異常報告</b>し、修理担当が修理内容と<b>交換部品</b>を記録、<b>工場長が承認</b>します。誰が・いつ・どれだけ停止したかは自動記録され、月次レポートとExcelもすぐ作れます。") + '</div>' +
+      '<div class="gd-flow">' + [L("Quét QR máy", "QR読取"), L("Nhập số đếm", "カウンター入力"), L("Báo sự cố", "異常報告"), L("Sửa xong", "修理完了"), L("Quản đốc duyệt", "工場長承認"), L("Báo cáo tháng / Excel", "月次・Excel")].map(x => '<span>' + x + '</span>').join('<i>→</i>') + '</div>') +
+    card(L("1. Chuẩn bị (làm 1 lần)", "1. 事前準備（1回のみ）"), steps(setup)) +
+    card(L("2. Thứ tự nhập hằng ngày", "2. 毎日の入力順序"), steps(day) +
+      '<div class="mu sm" style="margin-top:12px">' + L("Số trên máy nhỏ hơn lần trước thì app hỏi máy đã đặt lại bộ đếm chưa, và tính sản lượng từ 0. Mất mạng vẫn nhập được, có mạng sẽ tự gửi.", "前回より小さい値の場合はカウンターをリセットしたか確認し、0から計算します。オフラインでも入力でき、接続後に自動送信されます。") + '</div>') +
+    card(L("3. Duyệt", "3. 承認"), steps(appr)) +
+    card(L("4. Ai làm gì", "4. 役割"), grid(roles)) +
+    card(L("5. Giám đốc xem ở đâu", "5. 社長の確認場所"), grid(see)) + foot();
 }};
 VIEWS.me = {title: () => T("Tôi"), html(){
   return '<div class="menu">' + userCard() +
@@ -2609,6 +2671,7 @@ const JA = {
 "Người nhập": "入力者",
 "đặt lại bộ đếm": "カウンターリセット",
 "Chưa có lần nhập sản lượng nào.": "生産量の入力はまだありません。",
+"Hướng dẫn vận hành app": "操作ガイド", "Quy trình, thứ tự nhập – để giải thích cho khách hàng": "業務の流れと入力順序（お客様への説明用）",
 "Giám đốc": "社長", "Chỉ xem": "閲覧のみ", "Xem như": "表示画面", "Giám đốc chỉ được xem, không thể lưu hay xoá.": "社長は閲覧のみで、保存・削除はできません。",
 "In / PDF": "印刷 / PDF",
 "In lúc {t}": "印刷日時 {t}",
