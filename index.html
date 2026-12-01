@@ -339,7 +339,7 @@ table.t th{font-size:13px;color:var(--mu);font-weight:600}
 <script>
 "use strict";
 /* ================== CẤU HÌNH ================== */
-const VERSION = "26/11/2026 15:30";
+const VERSION = "01/12/2026 13:50";
 const COLLECTION = "kachiboshibaotrithietbi";   // giữ nguyên dữ liệu cũ của app Bảo trì (máy đan, sản lượng, sự cố…)
 const firebaseConfig = {
   apiKey: "AIzaSyC6WvHauG-yqzz6h8mDoDKF0Iw0NideXo4",
@@ -1753,6 +1753,7 @@ function saveProd(clear, list){
   const now = Date.now(), t = today();
   codes.forEach(c => {
     const d = S.dev[c]; if ((d.product || "") === p && !!d.noProd === none) return;
+    put("prodlog", uid(), {devId: c, from: d.product || "", fromNoProd: !!d.noProd, fromSince: d.productSince || null, to: p, toNoProd: none, by: S.user.name, at: now});
     put("devices", c, {product: p, noProd: none, productSince: now, productBy: S.user.name}, true);
     S.dev[c] = Object.assign({}, d, {product: p, noProd: none, productSince: now});
   });
@@ -2191,10 +2192,65 @@ VIEWS.more = {mgr: true, title: () => T("Tài khoản & cài đặt"), html(){
     m("print", "In tem QR", "F={dv:1,q:'',area:'',st:'',selMode:true,sel:{}};go('devices')") +
     m("down", "Xuất dữ liệu (Excel/CSV)", "go('export')") +
     m("globe", "Ngôn ngữ", "setLang(LANG==='vi'?'ja':'vi')", LANG === "vi" ? "Tiếng Việt → 日本語" : "日本語 → Tiếng Việt") +
+    m("clock", "Khôi phục mã hàng", "go('prodrestore')", T("Lấy lại mã hàng của các máy tại 1 thời điểm trước đó")) +
     m("sliders", "Cài đặt danh mục", "go('settings')") +
     (isAdmin() ? m("trash", "Xoá toàn bộ dữ liệu", "go('purge')", T("Chỉ Quản trị, cần mật khẩu")) : "") +
     m("out", "Đăng xuất", "logout()") + '</div>' + foot();
 }};
+/* ---- Khôi phục mã hàng: đọc mã hàng của các máy tại 1 thời điểm trước (Firestore giữ bản cũ 1 giờ; 7 ngày nếu bật Point-in-time recovery) ---- */
+VIEWS.prodrestore = {wide: true, mgr: true, noDir: true, title: () => T("Khôi phục mã hàng"), html(){
+  if (!F.pr){ const d = new Date(Date.now() - 30 * 60000); F = {pr: 1, at: ymd(d) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()), old: null, sel: {}}; }
+  let h = '<div class="hl">' + esc(T("Chọn thời điểm mã hàng còn đúng (trước lúc chọn nhầm). Firestore chỉ giữ dữ liệu cũ trong 1 giờ gần nhất (7 ngày nếu đã bật Point-in-time recovery).")) + '</div>' +
+    '<div class="lc"><label class="req">' + esc(T("Thời điểm")) + '</label><input id="prat" type="datetime-local" step="60" value="' + esc(F.at) + '" onchange="F.at=this.value"></div>' +
+    '<button class="btn" onclick="prRead()">' + ic("search") + T("ĐỌC MÃ HÀNG TẠI THỜI ĐIỂM NÀY") + '</button><div id="prres" style="margin-top:12px"></div>';
+  return h;
+}, after(){ prShow(); }};
+function prDiff(){ const O = F.old || {}; return Object.keys(O).filter(id => S.dev[id] && ((S.dev[id].product || "") !== O[id].product || !!S.dev[id].noProd !== O[id].noProd)).sort(); }
+const prName = o => o.noProd ? T("Không có mã hàng") : o.product || T("Chưa có");
+function prShow(){
+  const el = $("#prres"); if (!el || !F.old) return;
+  const L = prDiff(), n = L.filter(id => F.sel[id]).length;
+  if (!L.length){ el.innerHTML = empty("ok", T("Mã hàng hiện tại giống hệt thời điểm đã chọn.")); return; }
+  el.innerHTML = '<div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:8px"><div class="b f">' + esc(T("{n} máy khác so với lúc {t}", {n: L.length, t: fmtDT(F.oldAt)})) + '</div>' +
+    '<button class="btn sm gh" onclick="prAll()">' + esc(T("Chọn tất cả")) + '</button><button class="btn sm w" onclick="prBackup()">' + ic("down") + esc(T("Tải file dự phòng")) + '</button></div>' +
+    '<div class="tscroll"><table class="atbl"><thead><tr><th></th><th>' + [T("Máy"), T("Mã hàng hiện tại"), T("Mã hàng lúc đó")].map(esc).join("</th><th>") + '</th></tr></thead><tbody>' +
+    L.map(id => '<tr onclick="F.sel[\'' + id + '\']=!F.sel[\'' + id + '\'];prShow()"><td><span class="sel ' + (F.sel[id] ? "on" : "") + '">' + ic("ok") + '</span></td>' + tDev(id) +
+      '<td style="color:var(--r)">' + esc(prName(S.dev[id])) + '</td><td style="color:var(--g2);font-weight:700">' + esc(prName(F.old[id])) + '</td></tr>').join("") + '</tbody></table></div>' +
+    '<button class="btn y" onclick="prRun()">' + ic("ok") + T("KHÔI PHỤC {n} MÁY", {n}) + '</button>';
+}
+function prAll(){ const L = prDiff(), all = L.every(id => F.sel[id]); L.forEach(id => F.sel[id] = !all); prShow(); }
+function prBackup(){ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({at: new Date(F.oldAt).toISOString(), devices: F.old}, null, 1)], {type: "application/json"})); a.download = "ma-hang-" + F.at.replace(/[:T]/g, "-") + ".json"; document.body.appendChild(a); a.click(); a.remove(); }
+async function prRead(){
+  if (!canSetProd() && !isAdmin()) return toast(T("Không có quyền"), "err");
+  F.at = ($("#prat") || {}).value || F.at; const t = new Date(F.at); t.setSeconds(0, 0);
+  if (isNaN(t) || t > Date.now()) return toast(T("Thời điểm không hợp lệ"), "err");
+  busy(true);
+  try {
+    const url = "https://firestore.googleapis.com/v1/projects/" + firebaseConfig.projectId + "/databases/(default)/documents:runQuery?key=" + firebaseConfig.apiKey;
+    const r = await withTimeout(fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({structuredQuery: {from: [{collectionId: COLLECTION}],
+      where: {fieldFilter: {field: {fieldPath: "type"}, op: "EQUAL", value: {stringValue: "dev"}}}}, readTime: t.toISOString()})}), 30000);
+    const j = await r.json();
+    if (!r.ok || !Array.isArray(j)){ console.error(j); const m = JSON.stringify(j); toast(/readTime|PRECONDITION|too old|past/i.test(m) ? T("Thời điểm này quá cũ, Firestore không còn giữ dữ liệu (chỉ 1 giờ nếu chưa bật Point-in-time recovery).") : T("Không đọc được dữ liệu: {e}", {e: m.slice(0, 150)}), "err"); return; }
+    const v = f => f == null ? null : "stringValue" in f ? f.stringValue : "booleanValue" in f ? f.booleanValue : "integerValue" in f ? +f.integerValue : "doubleValue" in f ? +f.doubleValue : null;
+    const O = {};
+    j.filter(x => x.document).forEach(x => { const id = x.document.name.split("/").pop().slice(4), f = x.document.fields || {};
+      O[id] = {product: v(f.product) || "", noProd: !!v(f.noProd), productSince: v(f.productSince), productBy: v(f.productBy) || ""}; });
+    F.old = O; F.oldAt = +t; F.sel = {}; prDiff().forEach(id => F.sel[id] = true);
+    prBackup(); prShow();
+  } catch(e){ toast(T("Không đọc được dữ liệu. Kiểm tra mạng rồi thử lại."), "err"); console.error(e); }
+  finally { busy(false); }
+}
+function prRun(){
+  const L = prDiff().filter(id => F.sel[id]); if (!L.length) return toast(T("Chưa chọn máy nào"), "err");
+  if (!confirm(T("Khôi phục mã hàng lúc {t} cho {n} máy?", {t: fmtDT(F.oldAt), n: L.length}))) return;
+  const now = Date.now();
+  L.forEach(id => { const o = F.old[id], d = S.dev[id];
+    put("prodlog", uid(), {devId: id, from: d.product || "", fromNoProd: !!d.noProd, to: o.product, toNoProd: o.noProd, restoreOf: F.oldAt, by: S.user.name, at: now});
+    put("devices", id, {product: o.product, noProd: o.noProd, productSince: o.productSince, productBy: o.productBy, restoredAt: now, restoredBy: S.user.name}, true);
+    S.dev[id] = Object.assign({}, d, o); });
+  toast(T("Đã khôi phục mã hàng cho {n} máy", {n: L.length}), "ok"); vib(); prShow();
+}
+
 /* ---- Hướng dẫn vận hành: giám đốc đọc để hiểu app và giải thích cho khách hàng ---- */
 VIEWS.guide = {wide: true, mgr: true, title: () => T("Hướng dẫn vận hành app"), html(){
   const ja = LANG === "ja", L = (v, j) => ja ? j : v;
@@ -2571,6 +2627,23 @@ window.addEventListener("hashchange", () => {
 
 /* ================== TỪ ĐIỂN TIẾNG NHẬT ================== */
 const JA = {
+"Khôi phục mã hàng": "品番の復元",
+"Lấy lại mã hàng của các máy tại 1 thời điểm trước đó": "過去のある時点の品番に戻す",
+"Chọn thời điểm mã hàng còn đúng (trước lúc chọn nhầm). Firestore chỉ giữ dữ liệu cũ trong 1 giờ gần nhất (7 ngày nếu đã bật Point-in-time recovery).": "品番が正しかった時点（誤設定の前）を選んでください。Firestoreは過去1時間分のみ保持します（PITR有効時は7日）。",
+"Thời điểm": "時点",
+"ĐỌC MÃ HÀNG TẠI THỜI ĐIỂM NÀY": "この時点の品番を読み込む",
+"Mã hàng hiện tại giống hệt thời điểm đã chọn.": "現在の品番は選択した時点と同じです。",
+"{n} máy khác so với lúc {t}": "{t} と異なる設備 {n} 台",
+"Tải file dự phòng": "バックアップを保存",
+"Mã hàng hiện tại": "現在の品番",
+"Mã hàng lúc đó": "その時点の品番",
+"KHÔI PHỤC {n} MÁY": "{n} 台を復元",
+"Thời điểm không hợp lệ": "時点が正しくありません",
+"Thời điểm này quá cũ, Firestore không còn giữ dữ liệu (chỉ 1 giờ nếu chưa bật Point-in-time recovery).": "この時点は古すぎてデータが残っていません（PITR未設定の場合は1時間のみ）。",
+"Không đọc được dữ liệu: {e}": "データを読み込めません: {e}",
+"Không đọc được dữ liệu. Kiểm tra mạng rồi thử lại.": "データを読み込めません。通信を確認して再試行してください。",
+"Khôi phục mã hàng lúc {t} cho {n} máy?": "{n} 台の品番を {t} の状態に戻しますか？",
+"Đã khôi phục mã hàng cho {n} máy": "{n} 台の品番を復元しました",
 "Chuyền đan": "編み立てライン",
 "Máy đang hỏng": "故障中の機械",
 "Đã cập nhật sản lượng hôm nay": "本日 生産数入力済み",
