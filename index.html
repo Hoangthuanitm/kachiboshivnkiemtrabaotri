@@ -339,7 +339,7 @@ table.t th{font-size:13px;color:var(--mu);font-weight:600}
 <script>
 "use strict";
 /* ================== CẤU HÌNH ================== */
-const VERSION = "01/12/2026 13:50";
+const VERSION = "24/12/2026 09:00";
 const COLLECTION = "kachiboshibaotrithietbi";   // giữ nguyên dữ liệu cũ của app Bảo trì (máy đan, sản lượng, sự cố…)
 const firebaseConfig = {
   apiKey: "AIzaSyC6WvHauG-yqzz6h8mDoDKF0Iw0NideXo4",
@@ -1001,6 +1001,7 @@ VIEWS.device = {live: true, title: () => T("Thiết bị"), html(){
       (d.group ? '<dt>' + esc(T("Nhóm máy")) + '</dt><dd>' + esc(d.group) + '</dd>' : "") +
       (d.gauge ? '<dt>' + esc(T("Loại máy")) + '</dt><dd>' + esc(d.gauge) + '</dd>' : "") +
       (isKnit(d.group) ? '<dt>' + esc(T("Mã hàng đang chạy")) + '</dt><dd>' + (d.noProd ? '<b class="nopt">' + esc(T("Không có mã hàng")) + '</b> <span class="sm mu">' + esc(T("từ {t}", {t: fmtDT(d.productSince)})) + '</span>' : d.product ? '<b>' + esc(d.product) + '</b> <span class="sm mu">' + esc(T("từ {t}", {t: fmtDT(d.productSince)})) + '</span>' : '<span class="mu">' + esc(T("Chưa có mã hàng")) + '</span>') + '</dd>' : "") +
+      (isKnit(d.group) && d.productBy && (d.product || d.noProd) ? '<dt>' + esc(T("Người đổi")) + '</dt><dd>' + esc(d.productBy) + '</dd>' : "") +
       (d.area ? '<dt>' + esc(T("Khu vực")) + '</dt><dd>' + esc(d.area) + '</dd>' : "") +
       ((d.maker || d.model) ? '<dt>' + esc(T("Hãng / Model")) + '</dt><dd>' + esc([d.maker, d.model].filter(Boolean).join(" / ")) + '</dd>' : "") +
       (d.since ? '<dt>' + esc(T("Ngày sử dụng")) + '</dt><dd>' + esc(fmtD(d.since)) + '</dd>' : "") +
@@ -1588,7 +1589,7 @@ function saveIncUpd0(){
 /* ---- Thiết bị (quản lý) ---- */
 /* ---- Máy đan: xem mã hàng đang chạy, quản đốc chọn nhiều máy để đổi mã hàng ---- */
 const knitDevs = () => Object.values(S.dev).filter(d => isKnit(d.group) && d.status !== "off").sort((a, b) => a._id < b._id ? -1 : 1);
-const canSetProd = () => S.user.role === "manager";
+const canSetProd = () => S.user.role === "manager" || isDevice();   // iPad máy cũng đổi được mã hàng (phải chọn tên + mã PIN)
 VIEWS.knit = {wide: true, live: true, title: () => T("Máy đan"), html(){
   if (!F.kn) F = {kn: 1, sel: {}, mode: false, g: "", p: null};
   const all = knitDevs();
@@ -1727,7 +1728,7 @@ function knitTile(d){
     '<div class="pic"><i class="mimg"></i>' + (d.gauge ? '<span class="gbadge">' + esc(d.gauge) + '</span>' : "") + '</div>' +
     '<div class="prodband' + (d.noProd ? " nop" : d.product ? "" : " none") + '"><small>' + esc(T("Mã hàng")) + '</small><b class="' + (d.noProd ? "" : pSize(d.product)) + '">' + esc(d.noProd ? T("Không có mã hàng") : d.product || T("Chưa có")) + '</b></div>' + cntBand(d) +
     '<div class="dtb"><div class="code dcd">' + esc(d._id) + '</div><div class="dnm">' + esc(d.name || "") + '</div>' +
-    '<div class="dmeta">' + esc((d.product || d.noProd) && d.productSince ? T("từ {t}", {t: fmtDT(d.productSince)}) : (d.area || "")) + '</div></div></div>';
+    '<div class="dmeta">' + ((d.product || d.noProd) && d.productSince ? esc(T("Thời gian")) + ': ' + esc(fmtDT(d.productSince)) + (d.productBy ? '<br>' + esc(T("Người đổi")) + ': ' + esc(d.productBy) : "") : esc(d.area || "")) + '</div></div></div>';
 }
 /* Bảng thêm mã hàng: bước 1 chọn máy (chạm vào ô), bước 2 chọn mã hàng, rồi lưu */
 function knPanel(){
@@ -1739,6 +1740,7 @@ function knPanel(){
         P.map(p => '<option' + (F.prod === p ? " selected" : "") + '>' + esc(p) + '</option>').join("") + '</select>'
       : '<div class="mu sm">' + esc(T("Chưa có mã hàng. Thêm trong Cài đặt danh mục → Mã hàng máy đan.")) + '</div>') +
     '<label class="nopck' + (F.noProd ? " on" : "") + '"><input type="checkbox" id="knnone"' + (F.noProd ? " checked" : "") + ' onchange="F.noProd=this.checked;if(this.checked)F.prod=\'\';const k=$(\'#knpanel\');if(k)k.innerHTML=knPanel()"><span>' + esc(T("Không có mã hàng")) + '</span><small>' + esc(T("Máy không chạy hàng")) + '</small></label>' +
+    (isDevice() ? actorBox("Người đổi mã hàng") : "") +
     '<button class="btn" id="knsave" style="margin-top:10px" onclick="saveProd(false, knSelected())">' + ic("ok") + '<span id="knsavet">' + esc(knSaveLabel()) + '</span></button>';
 }
 const knSelected = () => Object.keys(F.sel).filter(k => F.sel[k] && S.dev[k]);
@@ -1750,12 +1752,16 @@ function saveProd(clear, list){
   const none = !clear && !!F.noProd, codes = (list || []).filter(c => S.dev[c]), p = clear || none ? "" : String(F.prod || "").trim();
   if (!codes.length){ toast(T("Chưa chọn máy nào"), "err"); return; }
   if (!clear && !none && !p){ toast(T("Chọn mã hàng"), "err"); return; }
-  const now = Date.now(), t = today();
+  if (isDevice()) return asActor(() => _saveProd(codes, p, none));   // iPad: chọn tên + mã PIN rồi mới lưu
+  _saveProd(codes, p, none);
+}
+function _saveProd(codes, p, none){
+  const who = me(), now = Date.now();
   codes.forEach(c => {
     const d = S.dev[c]; if ((d.product || "") === p && !!d.noProd === none) return;
-    put("prodlog", uid(), {devId: c, from: d.product || "", fromNoProd: !!d.noProd, fromSince: d.productSince || null, to: p, toNoProd: none, by: S.user.name, at: now});
-    put("devices", c, {product: p, noProd: none, productSince: now, productBy: S.user.name}, true);
-    S.dev[c] = Object.assign({}, d, {product: p, noProd: none, productSince: now});
+    put("prodlog", uid(), {devId: c, from: d.product || "", fromNoProd: !!d.noProd, fromSince: d.productSince || null, to: p, toNoProd: none, by: who.name, byId: who.id, at: now});
+    put("devices", c, {product: p, noProd: none, productSince: now, productBy: who.name}, true);
+    S.dev[c] = Object.assign({}, d, {product: p, noProd: none, productSince: now, productBy: who.name});
   });
   F = {kn: 1, sel: {}, mode: false, g: "", p: null}; F.histFor = "";
   toast(T("Đã cập nhật mã hàng cho {n} máy", {n: codes.length}), "ok"); vib();
@@ -2627,6 +2633,8 @@ window.addEventListener("hashchange", () => {
 
 /* ================== TỪ ĐIỂN TIẾNG NHẬT ================== */
 const JA = {
+"Người đổi mã hàng": "品番変更者",
+"Người đổi": "変更者",
 "Khôi phục mã hàng": "品番の復元",
 "Lấy lại mã hàng của các máy tại 1 thời điểm trước đó": "過去のある時点の品番に戻す",
 "Chọn thời điểm mã hàng còn đúng (trước lúc chọn nhầm). Firestore chỉ giữ dữ liệu cũ trong 1 giờ gần nhất (7 ngày nếu đã bật Point-in-time recovery).": "品番が正しかった時点（誤設定の前）を選んでください。Firestoreは過去1時間分のみ保持します（PITR有効時は7日）。",
